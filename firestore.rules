@@ -1,10 +1,43 @@
 rules_version = '2';
 
-// Nadie puede leer ni escribir Firestore directamente desde el navegador.
-// Todo pasa por la API de Next.js (src/app/api), que usa el SDK de administrador
-// y no está sujeta a estas reglas. Así los datos de los pacientes quedan protegidos.
+// Reglas para NovaSalud (conexión con los datos de la app web).
+// Copiá este contenido en Firebase Console > Firestore Database > Reglas > Publicar.
+//
+// IMPORTANTE: con la conexión web estas reglas tienen que permitir leer los turnos,
+// así que los datos de los pacientes no quedan privados. Sirve para un proyecto
+// escolar o de prueba, no para pacientes reales.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Turnos: se pueden leer y crear (con datos válidos).
+    // Solo se puede cambiar el estado, y nunca borrar.
+    match /turnos/{id} {
+      allow read: if true;
+
+      allow create: if request.resource.data.keys().hasAll(
+                         ['nombre', 'dni', 'email', 'telefono', 'especialidad',
+                          'fecha', 'hora', 'motivo', 'estado', 'creadoEn'])
+                    && request.resource.data.nombre is string
+                    && request.resource.data.nombre.size() <= 100
+                    && request.resource.data.motivo.size() <= 1000
+                    && request.resource.data.estado == 'pendiente';
+
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
+                    && request.resource.data.estado in ['pendiente', 'confirmado', 'cancelado'];
+
+      allow delete: if false;
+    }
+
+    // Horarios ocupados: no tienen datos personales.
+    match /horarios/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(
+                         ['fecha', 'hora', 'especialidad', 'turnoId']);
+      allow delete: if true;
+      allow update: if false;
+    }
+
+    // Cualquier otra colección queda bloqueada
     match /{document=**} {
       allow read, write: if false;
     }

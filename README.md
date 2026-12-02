@@ -7,14 +7,14 @@ Web del consultorio NovaSalud, hecha con **Next.js 16 (App Router)**, **TypeScri
 
 ## Configurar Firebase (una sola vez)
 
-1. Entrá a https://console.firebase.google.com y creá un proyecto (por ejemplo `novasalud`).
-2. Menú **Compilación → Firestore Database → Crear base de datos**. Elegí la ubicación `southamerica-east1` (São Paulo) y el **modo de producción**.
-3. En la pestaña **Reglas**, pegá el contenido de `firestore.rules` y publicalo. Bloquea el acceso directo desde el navegador; todo pasa por la API de Next.
-4. **⚙️ Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada**. Se descarga un JSON. **No lo subas a GitHub.**
-5. Copiá `.env.example` como `.env.local` y completá con los datos de ese JSON:
-   - `FIREBASE_PROJECT_ID` → `project_id`
-   - `FIREBASE_CLIENT_EMAIL` → `client_email`
-   - `FIREBASE_PRIVATE_KEY` → `private_key` (entre comillas, con los `\n` tal cual)
+1. En https://console.firebase.google.com creá un proyecto y agregá una **app web** (ícono `</>`).
+2. Copiá el `firebaseConfig` que te muestra y pegá tus datos en **`src/lib/firebase.ts`** (`apiKey`, `authDomain`, `projectId`, etc.).
+3. Andá a **Firestore Database → Crear base de datos** y elegí la ubicación `southamerica-east1` (São Paulo).
+4. En la pestaña **Reglas**, pegá el contenido de `firestore.rules` y tocá **Publicar**.
+5. Copiá `.env.example` como `.env.local` si querés cambiar la clave del panel.
+
+> ⚠️ Con la conexión web, las reglas tienen que permitir leer la colección `turnos`, así que los datos
+> de los pacientes no quedan privados. Está bien para un proyecto escolar o de prueba, no para pacientes reales.
 
 ## Cómo levantarlo
 
@@ -29,8 +29,8 @@ npm run dev
 
 ## Publicarlo en Vercel
 
-En **Settings → Environment Variables** cargá las mismas variables de `.env.local`
-(`ADMIN_PASSWORD`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) y volvé a desplegar.
+Los datos de Firebase ya van en el código. En Vercel solo hace falta cargar `ADMIN_PASSWORD`
+en **Settings → Environment Variables**.
 
 ## Estructura
 
@@ -50,7 +50,7 @@ novasalud/
     │   ├── layout.tsx
     │   └── globals.css         → Paleta jungle-green (@theme de Tailwind 4)
     ├── components/             → Header, Footer, ReservaForm, AdminPanel
-    ├── lib/                    → config, firebase (conexión), turnos (Firestore), auth
+    ├── lib/                    → config, firebase (tus datos de Firebase), turnos (Firestore), auth
     └── types/turno.ts
 ```
 
@@ -62,14 +62,7 @@ novasalud/
 
 ## Cómo se guardan los datos
 
-- Cada turno es un documento en la colección `turnos` de Firestore.
-- La reserva usa una **transacción**: si dos pacientes eligen el mismo horario al mismo tiempo, solo uno lo consigue.
-- La conexión usa el **SDK de administrador** (`firebase-admin`) y corre solo en el servidor. Las credenciales nunca llegan al navegador.
-
-## Probar sin tocar la base real (opcional)
-
-```bash
-npm install -g firebase-tools
-firebase emulators:start --only firestore --project demo-novasalud
-```
-En `.env.local` poné `FIREBASE_PROJECT_ID=demo-novasalud` y `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`. El emulador necesita Java instalado.
+- **`turnos`**: un documento por turno, con los datos del paciente y el estado.
+- **`horarios`**: un documento por horario ocupado, sin datos personales. Su id es `fecha_hora_especialidad`,
+  así es imposible que dos turnos tomen el mismo horario. Al cancelar un turno, el horario se borra y queda libre.
+- La reserva usa una **transacción** de Firestore para que, si dos pacientes eligen el mismo horario a la vez, solo uno lo consiga.
