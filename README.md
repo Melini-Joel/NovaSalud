@@ -51,7 +51,9 @@ Todas las cuentas nuevas son de **paciente**. Para el primer administrativo:
 
 Desde ahí ya no hace falta tocar Firebase:
 
-- **Profesionales y agendas:** cargás a cada profesional con su especialidad, días, horario y duración de los turnos.
+- **Profesionales y agendas:** la web ya trae un plantel de 12 profesionales (2 por especialidad, en
+  `src/lib/profesionalesBase.ts`), así que **se puede reservar desde el primer momento**. Desde acá editás sus
+  agendas, los desactivás o agregás profesionales nuevos.
 - **Equipo:** cuando un profesional crea su cuenta, le asignás el rol *Profesional* y su ficha. A partir de ahí
   ve sus turnos y administra su propia agenda.
 
@@ -95,6 +97,7 @@ novasalud/
     │   ├── flujo.ts               → Pasos del flujo de reserva
     │   ├── turnos.ts              → Reservar, modificar, cancelar, confirmar
     │   ├── profesionales.ts       → Profesionales y agendas
+    │   ├── profesionalesBase.ts   → Plantel inicial (12 profesionales)
     │   ├── usuarios.ts            → Perfiles y roles
     │   ├── recordatorios.ts       → Notificaciones y Google Calendar
     │   └── config.ts              → Especialidades y funciones de fechas
@@ -106,7 +109,7 @@ novasalud/
 | Colección | Contenido | Quién puede leer |
 |-----------|-----------|------------------|
 | `usuarios` | Nombre, DNI, teléfono, email y **rol** de cada cuenta | La propia persona y el consultorio |
-| `profesionales` | Nombre, especialidad y agenda (días, horario, duración) | Todos (para buscar profesionales) |
+| `profesionales` | Profesionales agregados o editados desde el panel (el plantel inicial está en el código) | Todos (para buscar profesionales) |
 | `turnos` | Un documento por turno, con los datos del paciente y el estado | El paciente dueño del turno y el consultorio |
 | `horarios` | Un documento por horario ocupado, **sin datos personales** | Todos (para mostrar disponibilidad) |
 

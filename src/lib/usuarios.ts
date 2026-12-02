@@ -1,5 +1,6 @@
 import { collection, doc, getDoc, getDocs, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { profesionalBase } from "@/lib/profesionalesBase";
 import type { Rol, Usuario } from "@/types";
 
 export async function obtenerUsuario(uid: string): Promise<Usuario | null> {
@@ -29,10 +30,19 @@ export async function asignarRol(
 
   // Desvincula la ficha anterior si cambió
   if (usuario.profesionalId && usuario.profesionalId !== nuevoProfId) {
-    batch.update(doc(db, "profesionales", usuario.profesionalId), { uid: null });
+    batch.set(doc(db, "profesionales", usuario.profesionalId), { uid: null }, { merge: true });
   }
   if (nuevoProfId) {
-    batch.update(doc(db, "profesionales", nuevoProfId), { uid: usuario.uid });
+    const ref = doc(db, "profesionales", nuevoProfId);
+    // Si es del plantel base y todavía no está en Firestore, se guarda completo
+    const base = (await getDoc(ref)).exists() ? null : profesionalBase(nuevoProfId);
+    if (base) {
+      const { id: _id, ...datos } = base;
+      void _id;
+      batch.set(ref, { ...datos, uid: usuario.uid });
+    } else {
+      batch.set(ref, { uid: usuario.uid }, { merge: true });
+    }
   }
   batch.update(doc(db, "usuarios", usuario.uid), { rol, profesionalId: nuevoProfId });
   await batch.commit();
