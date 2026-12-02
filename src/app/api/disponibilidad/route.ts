@@ -11,6 +11,11 @@ export async function GET(request: NextRequest) {
     return Response.json({ ocupados: [] });
   }
 
-  const ocupados = await horariosOcupados(fecha, especialidad);
-  return Response.json({ ocupados });
+  try {
+    const ocupados = await horariosOcupados(fecha, especialidad);
+    return Response.json({ ocupados });
+  } catch (e) {
+    console.error("Error al consultar disponibilidad en Firebase:", e);
+    return Response.json({ error: "No se pudo consultar la disponibilidad." }, { status: 500 });
+  }
 }

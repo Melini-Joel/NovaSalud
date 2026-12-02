@@ -41,5 +41,11 @@ yarn-error.log*
 next-env.d.ts
 
 # turnos guardados localmente
-/data/*.json
+/data/
 !.env.example
+# Firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+*-firebase-adminsdk-*.json

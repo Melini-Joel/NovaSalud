@@ -81,8 +81,12 @@ export default function AdminPanel() {
       headers: { "Content-Type": "application/json", "x-admin-key": clave },
       body: JSON.stringify({ estado }),
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
+      setError("");
       setTurnos((ts) => ts.map((t) => (t.id === id ? { ...t, estado } : t)));
+    } else {
+      setError(data.error ?? "No se pudo actualizar el turno.");
     }
   }
 
@@ -210,6 +214,12 @@ export default function AdminPanel() {
             </div>
           ))}
         </div>
+
+        {error && (
+          <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
 
         {/* Filtros */}
         <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-jungle-green-100">

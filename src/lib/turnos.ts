@@ -1,6 +1,4 @@
-import { promises as fs } from "fs";
-import path from "path";
-import { randomUUID } from "crypto";
+import "server-only";
 import type { EstadoTurno, NuevoTurno, Turno } from "@/types/turno";
 import {
   DIAS_SIN_ATENCION,
@@ -9,28 +7,23 @@ import {
   diaDeSemana,
   hoyISO,
 } from "@/lib/config";
+import { getDb } from "@/lib/firebase";
 
-// Los turnos se guardan en un archivo JSON (data/turnos.json).
-// Es ideal para desarrollo y para presentar el proyecto. Para producción
-// conviene reemplazar estas funciones por una base de datos (Firebase, Supabase, etc.).
-const ARCHIVO = path.join(process.cwd(), "data", "turnos.json");
+// Los turnos se guardan en Firestore, en la colección "turnos".
+// Cada documento es un turno; el id del documento es el id del turno.
+const COLECCION = "turnos";
 
-async function leerTodos(): Promise<Turno[]> {
-  try {
-    const contenido = await fs.readFile(ARCHIVO, "utf-8");
-    return JSON.parse(contenido) as Turno[];
-  } catch {
-    return [];
-  }
-}
+/** Error que se muestra tal cual al paciente (por ejemplo, horario ocupado). */
+export class TurnoError extends Error {}
 
-async function guardarTodos(turnos: Turno[]): Promise<void> {
-  await fs.mkdir(path.dirname(ARCHIVO), { recursive: true });
-  await fs.writeFile(ARCHIVO, JSON.stringify(turnos, null, 2), "utf-8");
+function coleccion() {
+  return getDb().collection(COLECCION);
 }
 
 export async function listarTurnos(): Promise<Turno[]> {
-  const turnos = await leerTodos();
+  const snap = await coleccion().get();
+  const turnos = snap.docs.map((d) => ({ ...(d.data() as Omit<Turno, "id">), id: d.id }));
+  // Ordenamos acá para no necesitar un índice compuesto en Firestore
   return turnos.sort((a, b) =>
     `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`)
   );
@@ -41,14 +34,13 @@ export async function horariosOcupados(
   fecha: string,
   especialidad: string
 ): Promise<string[]> {
-  const turnos = await leerTodos();
-  return turnos
-    .filter(
-      (t) =>
-        t.fecha === fecha &&
-        t.especialidad === especialidad &&
-        t.estado !== "cancelado"
-    )
+  const snap = await coleccion()
+    .where("fecha", "==", fecha)
+    .where("especialidad", "==", especialidad)
+    .get();
+  return snap.docs
+    .map((d) => d.data() as Turno)
+    .filter((t) => t.estado !== "cancelado")
     .map((t) => t.hora);
 }
 
@@ -71,43 +63,68 @@ export function validarTurno(datos: Partial<NuevoTurno>): string | null {
   return null;
 }
 
+/** Consulta los turnos activos que usan el mismo horario, dentro de una transacción. */
+function consultaMismoHorario(fecha: string, hora: string, especialidad: string) {
+  return coleccion()
+    .where("fecha", "==", fecha)
+    .where("hora", "==", hora)
+    .where("especialidad", "==", especialidad);
+}
+
 export async function crearTurno(datos: NuevoTurno): Promise<Turno> {
-  const turnos = await leerTodos();
+  const db = getDb();
+  const ref = coleccion().doc(); // id automático de Firestore
 
-  const ocupado = turnos.some(
-    (t) =>
-      t.fecha === datos.fecha &&
-      t.hora === datos.hora &&
-      t.especialidad === datos.especialidad &&
-      t.estado !== "cancelado"
-  );
-  if (ocupado) {
-    throw new Error("Ese horario ya fue reservado. Elegí otro, por favor.");
-  }
-
-  const nuevo: Turno = {
-    ...datos,
+  const nuevo: Omit<Turno, "id"> = {
     nombre: datos.nombre.trim(),
+    dni: datos.dni,
     email: datos.email.trim().toLowerCase(),
+    telefono: datos.telefono.trim(),
+    especialidad: datos.especialidad,
+    fecha: datos.fecha,
+    hora: datos.hora,
     motivo: datos.motivo?.trim() ?? "",
-    id: randomUUID(),
     estado: "pendiente",
     creadoEn: new Date().toISOString(),
   };
 
-  turnos.push(nuevo);
-  await guardarTodos(turnos);
-  return nuevo;
+  // La transacción evita que dos pacientes reserven el mismo horario al mismo tiempo
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(consultaMismoHorario(nuevo.fecha, nuevo.hora, nuevo.especialidad));
+    const ocupado = snap.docs.some((d) => (d.data() as Turno).estado !== "cancelado");
+    if (ocupado) {
+      throw new TurnoError("Ese horario ya fue reservado. Elegí otro, por favor.");
+    }
+    tx.create(ref, nuevo);
+  });
+
+  return { ...nuevo, id: ref.id };
 }
 
 export async function cambiarEstado(
   id: string,
   estado: EstadoTurno
 ): Promise<Turno | null> {
-  const turnos = await leerTodos();
-  const turno = turnos.find((t) => t.id === id);
-  if (!turno) return null;
-  turno.estado = estado;
-  await guardarTodos(turnos);
-  return turno;
+  const db = getDb();
+  const ref = coleccion().doc(id);
+
+  return db.runTransaction(async (tx) => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) return null;
+    const turno = { ...(doc.data() as Omit<Turno, "id">), id: doc.id };
+
+    // Si se reactiva un turno cancelado, verificamos que nadie haya tomado ese horario
+    if (turno.estado === "cancelado" && estado !== "cancelado") {
+      const snap = await tx.get(consultaMismoHorario(turno.fecha, turno.hora, turno.especialidad));
+      const ocupado = snap.docs.some(
+        (d) => d.id !== id && (d.data() as Turno).estado !== "cancelado"
+      );
+      if (ocupado) {
+        throw new TurnoError("Ese horario ya lo tomó otro paciente.");
+      }
+    }
+
+    tx.update(ref, { estado });
+    return { ...turno, estado };
+  });
 }

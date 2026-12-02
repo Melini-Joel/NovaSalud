@@ -49,8 +49,10 @@ export default function ReservaForm() {
     setCargandoHorarios(true);
     try {
       const res = await fetch(`/api/disponibilidad?${params}`);
-      const data: { ocupados: string[] } = await res.json();
-      if (ultimaConsulta.current === params) setOcupados(data.ocupados);
+      const data: { ocupados?: string[]; error?: string } = await res.json();
+      if (ultimaConsulta.current !== params) return;
+      if (res.ok) setOcupados(data.ocupados ?? []);
+      else setError(data.error ?? "No se pudo consultar la disponibilidad.");
     } finally {
       if (ultimaConsulta.current === params) setCargandoHorarios(false);
     }
