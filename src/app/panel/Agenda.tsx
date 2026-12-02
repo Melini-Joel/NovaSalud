@@ -20,6 +20,7 @@ import {
   listarProfesionales,
 } from "@/lib/profesionales";
 import type { Profesional } from "@/types";
+import { generarProfesionalesDeEjemplo } from "@/lib/datosEjemplo";
 
 type Ficha = Omit<Profesional, "id" | "uid">;
 
@@ -33,6 +34,8 @@ export default function Agenda() {
   const [error, setError] = useState("");
   const [editando, setEditando] = useState<string | "nuevo" | null>(null);
   const [recarga, setRecarga] = useState(0);
+  const [generando, setGenerando] = useState(false);
+  const [aviso, setAviso] = useState("");
 
   useEffect(() => {
     listarProfesionales()
@@ -47,6 +50,21 @@ export default function Agenda() {
     setEditando(null);
     setRecarga((n) => n + 1);
   };
+
+  async function generarEjemplos() {
+    setGenerando(true);
+    setAviso("");
+    try {
+      const n = await generarProfesionalesDeEjemplo(2);
+      setAviso(`Se crearon ${n} profesionales de ejemplo (2 por especialidad). Podés editarlos o desactivarlos cuando quieras.`);
+      recargar();
+    } catch (e) {
+      setAviso("");
+      setError(mensajeDeError(e));
+    } finally {
+      setGenerando(false);
+    }
+  }
 
   // ---------- Profesional: solo su propia agenda ----------
   if (!esAdmin) {
@@ -66,14 +84,21 @@ export default function Agenda() {
           horarios de los profesionales activos.
         </p>
         {editando !== "nuevo" && (
-          <button onClick={() => setEditando("nuevo")} className={botonPrimario}>+ Agregar profesional</button>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={generarEjemplos} disabled={generando} className={botonSecundario}>
+              {generando ? "Generando..." : "🎲 Generar profesionales de ejemplo"}
+            </button>
+            <button onClick={() => setEditando("nuevo")} className={botonPrimario}>+ Agregar profesional</button>
+          </div>
         )}
       </div>
+
+      {aviso && <Alerta tipo="ok">{aviso}</Alerta>}
 
       {editando === "nuevo" && <EditorAgenda inicial={fichaNueva} onGuardado={recargar} onCancelar={() => setEditando(null)} />}
 
       {profesionales?.length === 0 && editando !== "nuevo" && (
-        <Alerta tipo="info">Todavía no hay profesionales cargados. Agregá el primero para que los pacientes puedan reservar.</Alerta>
+        <Alerta tipo="info">Todavía no hay profesionales cargados. Agregá el primero o tocá “Generar profesionales de ejemplo” para que los pacientes puedan reservar.</Alerta>
       )}
 
       {profesionales?.map((p) =>

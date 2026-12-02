@@ -268,6 +268,14 @@ function PasoEspecialidad({
   return (
     <section>
       <h2 className="text-2xl font-bold text-jungle-green-900">¿Qué especialidad necesitás?</h2>
+      {profesionales.length === 0 && (
+        <div className="mt-4">
+          <Alerta tipo="info">
+            El consultorio todavía no cargó profesionales. Si sos administrativo, cargalos desde{" "}
+            <strong>Panel del consultorio → Profesionales y agendas</strong>.
+          </Alerta>
+        </div>
+      )}
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         {ESPECIALIDADES.map((esp) => {
           const cantidad = profesionales.filter((p) => p.especialidad === esp).length;
