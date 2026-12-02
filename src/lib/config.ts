@@ -1,4 +1,4 @@
-// Configuración general del consultorio. Cambiá estos valores según la realidad de NovaSalud.
+// Configuración general del consultorio y funciones de fechas/horarios.
 
 export const ESPECIALIDADES = [
   "Clínica médica",
@@ -9,46 +9,99 @@ export const ESPECIALIDADES = [
   "Traumatología",
 ] as const;
 
-// Horarios de atención (turnos cada 30 minutos)
-export const HORA_INICIO = 8; // 08:00
-export const HORA_FIN = 18; // último turno 17:30
-export const DURACION_TURNO_MIN = 30;
+export const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+export const DIAS_CORTOS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
-// 0 = domingo, 6 = sábado
-export const DIAS_SIN_ATENCION = [0, 6];
+/** Cuántos días hacia adelante se pueden reservar turnos */
+export const DIAS_RESERVA = 30;
 
-export function generarHorarios(): string[] {
-  const horarios: string[] = [];
-  for (let m = HORA_INICIO * 60; m < HORA_FIN * 60; m += DURACION_TURNO_MIN) {
-    const h = String(Math.floor(m / 60)).padStart(2, "0");
-    const min = String(m % 60).padStart(2, "0");
-    horarios.push(`${h}:${min}`);
-  }
-  return horarios;
+/** Valores por defecto para la agenda de un profesional nuevo */
+export const AGENDA_POR_DEFECTO = {
+  dias: [1, 2, 3, 4, 5],
+  horaInicio: "08:00",
+  horaFin: "17:00",
+  duracion: 30,
+};
+
+export const DURACIONES = [15, 20, 30, 45, 60];
+
+const ZONA = "America/Argentina/Buenos_Aires";
+
+/** Fecha de hoy (YYYY-MM-DD) en hora de Argentina. */
+export function hoyISO(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
 }
 
-export const HORARIOS = generarHorarios();
-
-/** Fecha de hoy en formato YYYY-MM-DD según la hora local de Argentina. */
-export function hoyISO(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
+/** Hora actual (HH:mm) en hora de Argentina. */
+export function ahoraHHMM(): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: ZONA,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date());
 }
 
-/** Día de la semana (0-6) de una fecha YYYY-MM-DD, sin problemas de zona horaria. */
-export function diaDeSemana(fecha: string): number {
+function aFecha(fecha: string): Date {
   const [y, m, d] = fecha.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return new Date(Date.UTC(y, m - 1, d));
 }
 
+/** Día de la semana (0-6) de una fecha YYYY-MM-DD. */
+export function diaDeSemana(fecha: string): number {
+  return aFecha(fecha).getUTCDay();
+}
+
+export function sumarDias(fecha: string, dias: number): string {
+  const f = aFecha(fecha);
+  f.setUTCDate(f.getUTCDate() + dias);
+  return f.toISOString().slice(0, 10);
+}
+
+/** "miércoles, 9 de diciembre de 2026" */
 export function formatearFecha(fecha: string): string {
-  const [y, m, d] = fecha.split("-").map(Number);
   return new Intl.DateTimeFormat("es-AR", {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(Date.UTC(y, m - 1, d)));
+  }).format(aFecha(fecha));
+}
+
+/** "9 dic" */
+export function formatearFechaCorta(fecha: string): string {
+  return new Intl.DateTimeFormat("es-AR", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(aFecha(fecha));
+}
+
+function aMinutos(hora: string): number {
+  const [h, m] = hora.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function aHora(minutos: number): string {
+  return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+}
+
+/** Horarios de turnos según la agenda (ej: 08:00, 08:30, ... hasta horaFin). */
+export function generarHorarios(horaInicio: string, horaFin: string, duracion: number): string[] {
+  const horarios: string[] = [];
+  for (let m = aMinutos(horaInicio); m + duracion <= aMinutos(horaFin); m += duracion) {
+    horarios.push(aHora(m));
+  }
+  return horarios;
+}
+
+/** Opciones de hora para los selectores de agenda (cada 30 min, de 07:00 a 22:00). */
+export const OPCIONES_HORA = Array.from({ length: 31 }, (_, i) => aHora(7 * 60 + i * 30));
+
+/** Diferencia en horas entre ahora y un turno (negativa si ya pasó). */
+export function horasHasta(fecha: string, hora: string): number {
+  const ahora = aFecha(hoyISO()).getTime() + aMinutos(ahoraHHMM()) * 60_000;
+  const turno = aFecha(fecha).getTime() + aMinutos(hora) * 60_000;
+  return (turno - ahora) / 3_600_000;
 }

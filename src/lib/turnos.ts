@@ -6,107 +6,107 @@ import {
   runTransaction,
   where,
 } from "firebase/firestore";
-import type { EstadoTurno, NuevoTurno, Turno } from "@/types/turno";
+import { db } from "@/lib/firebase";
 import {
-  DIAS_SIN_ATENCION,
-  ESPECIALIDADES,
-  HORARIOS,
+  ahoraHHMM,
   diaDeSemana,
+  generarHorarios,
   hoyISO,
 } from "@/lib/config";
-import { db } from "@/lib/firebase";
+import type { EstadoTurno, Profesional, Turno, Usuario } from "@/types";
 
-// Firestore tiene dos colecciones:
+// Colecciones de Firestore:
 //  - "turnos":   un documento por turno, con los datos del paciente.
-//  - "horarios": un documento por horario ocupado (sin datos personales).
-//                Su id es fecha_hora_especialidad, así es imposible que
-//                dos turnos ocupen el mismo horario.
-const turnosCol = collection(db, "turnos");
-const horariosCol = collection(db, "horarios");
+//  - "horarios": un documento por horario ocupado, SIN datos personales.
+//                Su id es profesional_fecha_hora, así es imposible que dos
+//                turnos ocupen el mismo horario del mismo profesional.
+const turnosCol = () => collection(db, "turnos");
 
-/** Error que se muestra tal cual al usuario (por ejemplo, horario ocupado). */
+/** Error con un mensaje para mostrar tal cual al usuario. */
 export class TurnoError extends Error {}
 
-function idHorario(fecha: string, hora: string, especialidad: string) {
-  const esp = especialidad
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, "-");
-  return `${fecha}_${hora.replace(":", "")}_${esp}`;
+function refHorario(profesionalId: string, fecha: string, hora: string) {
+  return doc(db, "horarios", `${profesionalId}_${fecha}_${hora.replace(":", "")}`);
 }
 
-export async function listarTurnos(): Promise<Turno[]> {
-  const snap = await getDocs(turnosCol);
-  const turnos = snap.docs.map((d) => ({ ...(d.data() as Omit<Turno, "id">), id: d.id }));
-  // Ordenamos acá para no necesitar un índice compuesto en Firestore
-  return turnos.sort((a, b) =>
-    `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`)
-  );
+function aTurno(id: string, data: Record<string, unknown>): Turno {
+  return { ...(data as Omit<Turno, "id">), id };
 }
 
-/** Horarios ya tomados para una fecha y especialidad. */
-export async function horariosOcupados(
-  fecha: string,
-  especialidad: string
-): Promise<string[]> {
+function ordenar(turnos: Turno[]): Turno[] {
+  return turnos.sort((a, b) => `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`));
+}
+
+// ---------------------------------------------------------------
+// Ver horarios disponibles
+// ---------------------------------------------------------------
+
+/** Horarios libres de un profesional en una fecha, según su agenda. */
+export async function horariosDisponibles(
+  profesional: Profesional,
+  fecha: string
+): Promise<{ hora: string; libre: boolean }[]> {
+  if (!profesional.dias.includes(diaDeSemana(fecha))) return [];
+
   const snap = await getDocs(
     query(
-      horariosCol,
-      where("fecha", "==", fecha),
-      where("especialidad", "==", especialidad)
+      collection(db, "horarios"),
+      where("profesionalId", "==", profesional.id),
+      where("fecha", "==", fecha)
     )
   );
-  return snap.docs.map((d) => d.data().hora as string);
+  const ocupados = new Set(snap.docs.map((d) => d.data().hora as string));
+  const esHoy = fecha === hoyISO();
+  const ahora = ahoraHHMM();
+
+  return generarHorarios(profesional.horaInicio, profesional.horaFin, profesional.duracion)
+    .filter((hora) => !esHoy || hora > ahora) // hoy no se muestran horarios que ya pasaron
+    .map((hora) => ({ hora, libre: !ocupados.has(hora) }));
 }
 
-export function validarTurno(datos: Partial<NuevoTurno>): string | null {
-  const { nombre, dni, email, telefono, especialidad, fecha, hora } = datos;
+// ---------------------------------------------------------------
+// Reservar turno
+// ---------------------------------------------------------------
 
-  if (!nombre || nombre.trim().length < 3) return "Ingresá tu nombre completo.";
-  if (!dni || !/^\d{7,8}$/.test(dni)) return "El DNI debe tener 7 u 8 números.";
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-    return "Ingresá un email válido.";
-  if (!telefono || telefono.replace(/\D/g, "").length < 8)
-    return "Ingresá un teléfono válido.";
-  if (!especialidad || !ESPECIALIDADES.includes(especialidad as never))
-    return "Elegí una especialidad.";
-  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return "Elegí una fecha.";
-  if (fecha < hoyISO()) return "No se pueden reservar turnos en fechas pasadas.";
-  if (DIAS_SIN_ATENCION.includes(diaDeSemana(fecha)))
-    return "El consultorio no atiende sábados ni domingos.";
-  if (!hora || !HORARIOS.includes(hora)) return "Elegí un horario válido.";
-  return null;
-}
-
-export async function crearTurno(datos: NuevoTurno): Promise<Turno> {
-  const turnoRef = doc(turnosCol); // id automático
-  const horarioRef = doc(horariosCol, idHorario(datos.fecha, datos.hora, datos.especialidad));
+export async function reservarTurno(datos: {
+  paciente: Usuario;
+  profesional: Profesional;
+  fecha: string;
+  hora: string;
+  motivo: string;
+}): Promise<Turno> {
+  const { paciente, profesional, fecha, hora } = datos;
+  const turnoRef = doc(turnosCol());
+  const horarioRef = refHorario(profesional.id, fecha, hora);
 
   const nuevo: Omit<Turno, "id"> = {
-    nombre: datos.nombre.trim(),
-    dni: datos.dni,
-    email: datos.email.trim().toLowerCase(),
-    telefono: datos.telefono.trim(),
-    especialidad: datos.especialidad,
-    fecha: datos.fecha,
-    hora: datos.hora,
-    motivo: datos.motivo?.trim() ?? "",
+    pacienteId: paciente.uid,
+    pacienteNombre: paciente.nombre,
+    pacienteDni: paciente.dni,
+    pacienteTelefono: paciente.telefono,
+    pacienteEmail: paciente.email,
+    profesionalId: profesional.id,
+    profesionalNombre: profesional.nombre,
+    especialidad: profesional.especialidad,
+    fecha,
+    hora,
+    motivo: datos.motivo.trim().slice(0, 500),
     estado: "pendiente",
     creadoEn: new Date().toISOString(),
   };
 
-  // La transacción evita que dos pacientes reserven el mismo horario al mismo tiempo
+  // La transacción evita que dos pacientes reserven el mismo horario a la vez
   await runTransaction(db, async (tx) => {
     const horario = await tx.get(horarioRef);
     if (horario.exists()) {
-      throw new TurnoError("Ese horario ya fue reservado. Elegí otro, por favor.");
+      throw new TurnoError("Ese horario se acaba de ocupar. Elegí otro, por favor.");
     }
     tx.set(horarioRef, {
-      fecha: nuevo.fecha,
-      hora: nuevo.hora,
-      especialidad: nuevo.especialidad,
+      profesionalId: profesional.id,
+      fecha,
+      hora,
       turnoId: turnoRef.id,
+      pacienteId: paciente.uid,
     });
     tx.set(turnoRef, nuevo);
   });
@@ -114,38 +114,69 @@ export async function crearTurno(datos: NuevoTurno): Promise<Turno> {
   return { ...nuevo, id: turnoRef.id };
 }
 
-export async function cambiarEstado(
-  id: string,
-  estado: EstadoTurno
-): Promise<Turno | null> {
-  const turnoRef = doc(turnosCol, id);
+// ---------------------------------------------------------------
+// Ver, modificar o cancelar turnos
+// ---------------------------------------------------------------
 
-  return runTransaction(db, async (tx) => {
-    const snap = await tx.get(turnoRef);
-    if (!snap.exists()) return null;
-    const turno = { ...(snap.data() as Omit<Turno, "id">), id: snap.id };
+/** Turnos del paciente que inició sesión. */
+export async function turnosDelPaciente(pacienteId: string): Promise<Turno[]> {
+  const snap = await getDocs(query(turnosCol(), where("pacienteId", "==", pacienteId)));
+  return ordenar(snap.docs.map((d) => aTurno(d.id, d.data())));
+}
 
-    const horarioRef = doc(horariosCol, idHorario(turno.fecha, turno.hora, turno.especialidad));
-    const horario = await tx.get(horarioRef);
-    const esDeEsteTurno = horario.exists() && horario.data().turnoId === id;
+/** Cambia la fecha y hora de un turno (vuelve a quedar pendiente de confirmación). */
+export async function modificarTurno(turno: Turno, fecha: string, hora: string): Promise<void> {
+  const turnoRef = doc(db, "turnos", turno.id);
+  const viejoRef = refHorario(turno.profesionalId, turno.fecha, turno.hora);
+  const nuevoRef = refHorario(turno.profesionalId, fecha, hora);
 
-    if (estado === "cancelado") {
-      // Al cancelar se libera el horario
-      if (esDeEsteTurno) tx.delete(horarioRef);
-    } else if (!esDeEsteTurno) {
-      // Se reactiva un turno cancelado: el horario tiene que seguir libre
-      if (horario.exists()) {
-        throw new TurnoError("Ese horario ya lo tomó otro paciente.");
-      }
-      tx.set(horarioRef, {
-        fecha: turno.fecha,
-        hora: turno.hora,
-        especialidad: turno.especialidad,
-        turnoId: id,
-      });
+  await runTransaction(db, async (tx) => {
+    const nuevo = await tx.get(nuevoRef);
+    const viejo = await tx.get(viejoRef);
+    if (nuevo.exists()) {
+      throw new TurnoError("Ese horario ya está ocupado. Elegí otro, por favor.");
     }
+    if (viejo.exists() && viejo.data().turnoId === turno.id) tx.delete(viejoRef);
+    tx.set(nuevoRef, {
+      profesionalId: turno.profesionalId,
+      fecha,
+      hora,
+      turnoId: turno.id,
+      pacienteId: turno.pacienteId,
+    });
+    tx.update(turnoRef, { fecha, hora, estado: "pendiente" });
+  });
+}
 
-    tx.update(turnoRef, { estado });
-    return { ...turno, estado };
+/** Cancela un turno y libera el horario (lo usa el paciente o el consultorio). */
+export async function cancelarTurno(turno: Turno): Promise<void> {
+  const turnoRef = doc(db, "turnos", turno.id);
+  const horarioRef = refHorario(turno.profesionalId, turno.fecha, turno.hora);
+
+  await runTransaction(db, async (tx) => {
+    const horario = await tx.get(horarioRef);
+    if (horario.exists() && horario.data().turnoId === turno.id) tx.delete(horarioRef);
+    tx.update(turnoRef, { estado: "cancelado" });
+  });
+}
+
+// ---------------------------------------------------------------
+// Profesionales y administrativos
+// ---------------------------------------------------------------
+
+/** Ver turnos reservados: todos (admin) o los de un profesional. */
+export async function turnosReservados(profesionalId?: string): Promise<Turno[]> {
+  const q = profesionalId
+    ? query(turnosCol(), where("profesionalId", "==", profesionalId))
+    : turnosCol();
+  const snap = await getDocs(q);
+  return ordenar(snap.docs.map((d) => aTurno(d.id, d.data())));
+}
+
+/** Confirmar turno. Para cancelar se usa cancelarTurno (así se libera el horario). */
+export async function cambiarEstado(turno: Turno, estado: EstadoTurno): Promise<void> {
+  if (estado === "cancelado") return cancelarTurno(turno);
+  await runTransaction(db, async (tx) => {
+    tx.update(doc(db, "turnos", turno.id), { estado });
   });
 }

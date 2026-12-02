@@ -28,8 +28,8 @@ export default function Footer() {
       <div className="border-t border-jungle-green-900">
         <div className="mx-auto flex max-w-6xl flex-col justify-between gap-2 px-5 py-4 text-xs text-jungle-green-400 sm:flex-row">
           <p>© 2026 NovaSalud. Todos los derechos reservados.</p>
-          <Link href="/admin" className="hover:text-white">
-            Acceso consultorio
+          <Link href="/ingresar?volver=/panel" className="hover:text-white">
+            Acceso profesionales y administrativos
           </Link>
         </div>
       </div>

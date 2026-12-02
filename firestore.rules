@@ -1,39 +1,88 @@
 rules_version = '2';
 
-// Reglas para NovaSalud (conexión con los datos de la app web).
+// Reglas de seguridad de NovaSalud.
 // Copiá este contenido en Firebase Console > Firestore Database > Reglas > Publicar.
 //
-// IMPORTANTE: con la conexión web estas reglas tienen que permitir leer los turnos,
-// así que los datos de los pacientes no quedan privados. Sirve para un proyecto
-// escolar o de prueba, no para pacientes reales.
+// Roles (campo "rol" en la colección "usuarios"):
+//   paciente     → reserva y gestiona SOLO sus propios turnos
+//   profesional  → ve los turnos, los confirma/cancela y administra su agenda
+//   admin        → todo lo anterior + carga profesionales y asigna roles
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Turnos: se pueden leer y crear (con datos válidos).
-    // Solo se puede cambiar el estado, y nunca borrar.
-    match /turnos/{id} {
-      allow read: if true;
+    // ---------- Funciones auxiliares ----------
+    function logueado() {
+      return request.auth != null;
+    }
+    function rutaPerfil() {
+      return /databases/$(database)/documents/usuarios/$(request.auth.uid);
+    }
+    function rol() {
+      return logueado() && exists(rutaPerfil()) ? get(rutaPerfil()).data.rol : 'ninguno';
+    }
+    function esAdmin() {
+      return rol() == 'admin';
+    }
+    function esStaff() {
+      return rol() in ['profesional', 'admin'];
+    }
+    function soloCambia(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
 
-      allow create: if request.resource.data.keys().hasAll(
-                         ['nombre', 'dni', 'email', 'telefono', 'especialidad',
-                          'fecha', 'hora', 'motivo', 'estado', 'creadoEn'])
-                    && request.resource.data.nombre is string
-                    && request.resource.data.nombre.size() <= 100
-                    && request.resource.data.motivo.size() <= 1000
-                    && request.resource.data.estado == 'pendiente';
-
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
-                    && request.resource.data.estado in ['pendiente', 'confirmado', 'cancelado'];
-
+    // ---------- Usuarios ----------
+    match /usuarios/{uid} {
+      allow read: if logueado() && (request.auth.uid == uid || esStaff());
+      // Al registrarse, todos empiezan como paciente
+      allow create: if logueado() && request.auth.uid == uid
+                    && request.resource.data.rol == 'paciente'
+                    && request.resource.data.profesionalId == null;
+      // Cada uno edita sus datos, pero el rol solo lo cambia un administrativo
+      allow update: if (logueado() && request.auth.uid == uid
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rol', 'profesionalId']))
+                    || esAdmin();
       allow delete: if false;
     }
 
-    // Horarios ocupados: no tienen datos personales.
+    // ---------- Profesionales (y su agenda) ----------
+    match /profesionales/{id} {
+      allow read: if true; // los pacientes buscan profesionales por especialidad
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin()
+                    || (rol() == 'profesional' && resource.data.uid == request.auth.uid
+                        && soloCambia(['dias', 'horaInicio', 'horaFin', 'duracion', 'activo']));
+    }
+
+    // ---------- Turnos ----------
+    match /turnos/{id} {
+      allow read: if logueado() && (resource.data.pacienteId == request.auth.uid || esStaff());
+
+      allow create: if logueado()
+                    && request.resource.data.pacienteId == request.auth.uid
+                    && request.resource.data.estado == 'pendiente'
+                    && request.resource.data.keys().hasAll(['profesionalId', 'fecha', 'hora', 'especialidad'])
+                    && request.resource.data.motivo.size() <= 500;
+
+      allow update: if
+          // Consultorio: confirmar o cancelar
+          (esStaff() && soloCambia(['estado'])
+             && request.resource.data.estado in ['pendiente', 'confirmado', 'cancelado'])
+          // Paciente: modificar fecha/hora o cancelar su propio turno
+          || (logueado() && resource.data.pacienteId == request.auth.uid
+             && soloCambia(['fecha', 'hora', 'estado'])
+             && request.resource.data.estado in ['pendiente', 'cancelado']);
+
+      allow delete: if false; // los turnos nunca se borran, se cancelan
+    }
+
+    // ---------- Horarios ocupados (sin datos personales) ----------
+    // Id: profesionalId_fecha_hora. Evita que dos turnos tomen el mismo horario.
     match /horarios/{id} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasOnly(
-                         ['fecha', 'hora', 'especialidad', 'turnoId']);
-      allow delete: if true;
+      allow read: if true; // necesario para "Ver horarios disponibles"
+      allow create: if logueado()
+                    && (request.resource.data.pacienteId == request.auth.uid || esStaff())
+                    && request.resource.data.keys().hasOnly(['profesionalId', 'fecha', 'hora', 'turnoId', 'pacienteId']);
+      allow delete: if logueado() && (resource.data.pacienteId == request.auth.uid || esStaff());
       allow update: if false;
     }
 

@@ -1,20 +1,59 @@
 # NovaSalud – Consultorio médico
 
-Web del consultorio NovaSalud, hecha con **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS 4** y **Firebase (Firestore)**.
+Plataforma web para gestionar turnos médicos, hecha con **Next.js 16 (App Router)**, **TypeScript**,
+**Tailwind CSS 4** y **Firebase** (Authentication + Firestore).
 
-- **Pacientes:** reservan un turno eligiendo especialidad, fecha y uno de los horarios libres.
-- **Dueño del consultorio:** entra a `/admin` con una clave, ve todos los turnos, los filtra y los confirma o cancela.
+Implementa el **MVP definido por el equipo de diseño** (ver `Diseño/UX Research/3 - NOVA SALUD - POV y MVP.pptx`).
+La correspondencia completa entre cada función del MVP y la web está en **`Diseño/README.md`**.
+
+| Pacientes | Profesionales y administrativos |
+|-----------|---------------------------------|
+| Registro e inicio de sesión | Inicio de sesión |
+| Buscar profesional por especialidad | Cargar y administrar la agenda |
+| Ver horarios disponibles | Ver turnos reservados |
+| Reservar turno (fecha y hora) | Confirmar o cancelar turnos |
+| Ver, modificar o cancelar turnos | |
+| Recordatorios por notificación | |
+
+## Flujo de reserva
+
+```
+Iniciar sesión → 1. Especialidad → 2. Profesional → 3. Fecha y hora → 4. Confirmar → Recordatorio
+```
+
+## Páginas
+
+| Ruta | Quién | Para qué |
+|------|-------|----------|
+| `/` | Todos | Portada: storytelling, pasos para reservar, funciones y especialidades |
+| `/registro` | Pacientes | Crear cuenta |
+| `/ingresar` | Todos | Iniciar sesión (después redirige según el rol) |
+| `/reservar` | Pacientes | Reservar turno en 4 pasos (también se usa para **modificar** un turno) |
+| `/mis-turnos` | Pacientes | Ver, modificar y cancelar turnos; activar recordatorios |
+| `/panel` | Profesionales y administrativos | Turnos reservados, agenda y equipo |
 
 ## Configurar Firebase (una sola vez)
 
 1. En https://console.firebase.google.com creá un proyecto y agregá una **app web** (ícono `</>`).
-2. Copiá el `firebaseConfig` que te muestra y pegá tus datos en **`src/lib/firebase.ts`** (`apiKey`, `authDomain`, `projectId`, etc.).
-3. Andá a **Firestore Database → Crear base de datos** y elegí la ubicación `southamerica-east1` (São Paulo).
-4. En la pestaña **Reglas**, pegá el contenido de `firestore.rules` y tocá **Publicar**.
-5. Copiá `.env.example` como `.env.local` si querés cambiar la clave del panel.
+2. Pegá tu `firebaseConfig` en **`src/lib/firebase.ts`** (`apiKey`, `authDomain`, `projectId`, etc.).
+3. **Authentication → Comenzar → Método de acceso → Correo electrónico/contraseña → Habilitar.**
+4. **Firestore Database → Crear base de datos** (ubicación `southamerica-east1`, São Paulo).
+5. En **Firestore → Reglas**, pegá el contenido de `firestore.rules` y tocá **Publicar**.
 
-> ⚠️ Con la conexión web, las reglas tienen que permitir leer la colección `turnos`, así que los datos
-> de los pacientes no quedan privados. Está bien para un proyecto escolar o de prueba, no para pacientes reales.
+### Crear el primer administrativo
+
+Todas las cuentas nuevas son de **paciente**. Para el primer administrativo:
+
+1. Registrate en la web (`/registro`).
+2. En **Firestore → colección `usuarios`**, abrí el documento con tu email y cambiá el campo `rol` de
+   `paciente` a `admin`.
+3. Recargá la web: vas a entrar a `/panel`.
+
+Desde ahí ya no hace falta tocar Firebase:
+
+- **Profesionales y agendas:** cargás a cada profesional con su especialidad, días, horario y duración de los turnos.
+- **Equipo:** cuando un profesional crea su cuenta, le asignás el rol *Profesional* y su ficha. A partir de ahí
+  ve sus turnos y administra su propia agenda.
 
 ## Cómo levantarlo
 
@@ -23,46 +62,62 @@ npm install
 npm run dev
 ```
 
-- Sitio: http://localhost:3000
-- Panel del dueño: http://localhost:3000/admin (clave en `ADMIN_PASSWORD`, por defecto `novasalud2026`)
-- Los turnos aparecen en Firebase Console → Firestore → colección `turnos`.
+Abrí http://localhost:3000.
 
 ## Publicarlo en Vercel
 
-Los datos de Firebase ya van en el código. En Vercel solo hace falta cargar `ADMIN_PASSWORD`
-en **Settings → Environment Variables**.
+Los datos de Firebase ya van en el código, así que no hace falta cargar variables de entorno.
+Después de publicarlo, agregá el dominio de Vercel en
+**Firebase → Authentication → Configuración → Dominios autorizados**.
 
 ## Estructura
 
 ```
 novasalud/
-├── Diseño/                     → Carpeta del diseñador (logo, mockups, exportables)
-├── firestore.rules             → Reglas de seguridad de Firestore
-├── firebase.json               → Config para el emulador / Firebase CLI
+├── Diseño/                        → Material del diseñador + trazabilidad diseño → web
+│   └── UX Research/               → Problema/objetivo/solución, proto-personas, POV y MVP
+├── firestore.rules                → Reglas de seguridad de Firestore (por rol)
+├── firebase.json                  → Config para la Firebase CLI / emulador
 ├── public/logo-novasalud.png
 └── src/
     ├── app/
-    │   ├── page.tsx            → Página principal + formulario de reserva
-    │   ├── admin/page.tsx      → Panel del dueño
-    │   ├── api/turnos/         → GET (listar, con clave) / POST (reservar)
-    │   ├── api/turnos/[id]/    → PATCH (confirmar / cancelar)
-    │   ├── api/disponibilidad/ → Horarios ocupados de una fecha
-    │   ├── layout.tsx
-    │   └── globals.css         → Paleta jungle-green (@theme de Tailwind 4)
-    ├── components/             → Header, Footer, ReservaForm, AdminPanel
-    ├── lib/                    → config, firebase (tus datos de Firebase), turnos (Firestore), auth
-    └── types/turno.ts
+    │   ├── page.tsx               → Portada
+    │   ├── registro/  ingresar/   → Registro e inicio de sesión
+    │   ├── reservar/              → Flujo de reserva (Especialidad → Profesional → Fecha y hora → Confirmar)
+    │   ├── mis-turnos/            → Ver, modificar o cancelar turnos + recordatorios
+    │   ├── panel/                 → Turnos reservados, Agenda, Equipo
+    │   ├── layout.tsx             → Header, recordatorios y footer comunes
+    │   └── globals.css            → Paleta jungle-green (@theme de Tailwind 4)
+    ├── components/                → AuthProvider (sesión), RequiereSesion, Header, Footer, Recordatorios, ui
+    ├── lib/
+    │   ├── firebase.ts            → TUS DATOS DE FIREBASE
+    │   ├── auth.ts                → Registro, inicio de sesión y mensajes de error
+    │   ├── flujo.ts               → Pasos del flujo de reserva
+    │   ├── turnos.ts              → Reservar, modificar, cancelar, confirmar
+    │   ├── profesionales.ts       → Profesionales y agendas
+    │   ├── usuarios.ts            → Perfiles y roles
+    │   ├── recordatorios.ts       → Notificaciones y Google Calendar
+    │   └── config.ts              → Especialidades y funciones de fechas
+    └── types/index.ts             → Usuario, Profesional, Turno
 ```
 
-## Reglas de los turnos
+## Datos en Firestore
 
-- Lunes a viernes, de 08:00 a 18:00, turnos de 30 minutos (se cambia en `src/lib/config.ts`).
-- No se pueden reservar fechas pasadas ni fines de semana.
-- Un horario no se puede reservar dos veces para la misma especialidad; si el dueño cancela un turno, el horario se libera.
+| Colección | Contenido | Quién puede leer |
+|-----------|-----------|------------------|
+| `usuarios` | Nombre, DNI, teléfono, email y **rol** de cada cuenta | La propia persona y el consultorio |
+| `profesionales` | Nombre, especialidad y agenda (días, horario, duración) | Todos (para buscar profesionales) |
+| `turnos` | Un documento por turno, con los datos del paciente y el estado | El paciente dueño del turno y el consultorio |
+| `horarios` | Un documento por horario ocupado, **sin datos personales** | Todos (para mostrar disponibilidad) |
 
-## Cómo se guardan los datos
+- El id de cada documento de `horarios` es `profesional_fecha_hora`, así es imposible que dos turnos ocupen
+  el mismo horario. Reservar, modificar y cancelar usan **transacciones** de Firestore.
+- Al cancelar un turno, el horario se libera para otro paciente. Los turnos nunca se borran.
 
-- **`turnos`**: un documento por turno, con los datos del paciente y el estado.
-- **`horarios`**: un documento por horario ocupado, sin datos personales. Su id es `fecha_hora_especialidad`,
-  así es imposible que dos turnos tomen el mismo horario. Al cancelar un turno, el horario se borra y queda libre.
-- La reserva usa una **transacción** de Firestore para que, si dos pacientes eligen el mismo horario a la vez, solo uno lo consiga.
+## Recordatorios
+
+- Aviso dentro de la web y **notificación del navegador** para los turnos de las próximas 48 h
+  (el paciente las activa en “Mis turnos”). Se muestran cuando el paciente abre NovaSalud.
+- Botón **Agregar a Google Calendar** en cada turno: Calendar le avisa aunque no abra la web.
+- Para enviar notificaciones push o emails automáticos con la web cerrada hace falta un servidor
+  (Firebase Cloud Functions + Cloud Messaging, plan Blaze). Queda como mejora futura.
