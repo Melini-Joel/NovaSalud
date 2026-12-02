@@ -23,11 +23,11 @@ export interface DatosRegistro {
   password: string;
 }
 
-/** Registro de pacientes: crea la cuenta y su perfil en la colección "usuarios". */
-export async function registrar(datos: DatosRegistro): Promise<void> {
-  const cred = await createUserWithEmailAndPassword(auth(), datos.email.trim(), datos.password);
-  await updateProfile(cred.user, { displayName: datos.nombre.trim() });
-
+/** Crea el perfil de paciente en la colección "usuarios". */
+export async function crearPerfil(
+  uid: string,
+  datos: Pick<DatosRegistro, "nombre" | "dni" | "telefono" | "email">
+): Promise<void> {
   const perfil: Omit<Usuario, "uid"> = {
     nombre: datos.nombre.trim(),
     dni: datos.dni,
@@ -37,7 +37,14 @@ export async function registrar(datos: DatosRegistro): Promise<void> {
     profesionalId: null,
     creadoEn: new Date().toISOString(),
   };
-  await setDoc(doc(db, "usuarios", cred.user.uid), perfil);
+  await setDoc(doc(db, "usuarios", uid), perfil);
+}
+
+/** Registro de pacientes: crea la cuenta y su perfil en la colección "usuarios". */
+export async function registrar(datos: DatosRegistro): Promise<void> {
+  const cred = await createUserWithEmailAndPassword(auth(), datos.email.trim(), datos.password);
+  await updateProfile(cred.user, { displayName: datos.nombre.trim() });
+  await crearPerfil(cred.user.uid, datos);
 }
 
 export function ingresar(email: string, password: string) {

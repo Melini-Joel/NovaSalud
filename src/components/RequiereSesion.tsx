@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSesion } from "@/components/AuthProvider";
 import type { Rol } from "@/types";
 import { Cargando } from "@/components/ui";
+import CompletarPerfil from "@/components/CompletarPerfil";
 
 /** Muestra el contenido solo si hay sesión iniciada y el rol es uno de los permitidos. */
 export default function RequiereSesion({
@@ -35,7 +36,9 @@ export default function RequiereSesion({
 
   if (cargando || !user) return <Cargando />;
 
-  if (!perfil || !roles.includes(perfil.rol)) {
+  if (!perfil) return <CompletarPerfil />;
+
+  if (!roles.includes(perfil.rol)) {
     return (
       <div className="mx-auto max-w-xl px-5 py-16 text-center">
         <h1 className="font-serif text-2xl font-extrabold text-jungle-green-900">

@@ -6,12 +6,13 @@ import { useEffect, useState } from "react";
 import { useSesion } from "@/components/AuthProvider";
 import { ingresar, mensajeDeError, recuperarClave } from "@/lib/auth";
 import { destinoSegunRol } from "@/lib/flujo";
+import CompletarPerfil from "@/components/CompletarPerfil";
 import { Alerta, botonPrimario, inputClase, labelClase, tarjeta } from "@/components/ui";
 
 export default function IngresarForm() {
   const router = useRouter();
   const volver = useSearchParams().get("volver");
-  const { user, perfil, cargando } = useSesion();
+  const { user, perfil, cargando, error: errorSesion } = useSesion();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,6 +24,9 @@ export default function IngresarForm() {
   useEffect(() => {
     if (!cargando && user && perfil) router.replace(destinoSegunRol(perfil.rol, volver));
   }, [cargando, user, perfil, volver, router]);
+
+  // La cuenta existe pero le falta el perfil (registro incompleto)
+  if (!cargando && user && !perfil && !errorSesion) return <CompletarPerfil />;
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -90,11 +94,12 @@ export default function IngresarForm() {
 
         <div className="mt-4 space-y-3">
           {error && <Alerta>{error}</Alerta>}
+          {!error && errorSesion && user && <Alerta>{errorSesion}</Alerta>}
           {aviso && <Alerta tipo="ok">{aviso}</Alerta>}
         </div>
 
-        <button type="submit" disabled={enviando} className={`${botonPrimario} mt-6 w-full`}>
-          {enviando ? "Ingresando..." : "Iniciar sesión"}
+        <button type="submit" disabled={enviando && !errorSesion} className={`${botonPrimario} mt-6 w-full`}>
+          {enviando && !errorSesion ? "Ingresando..." : "Iniciar sesión"}
         </button>
 
         <p className="mt-6 text-center text-jungle-green-700">

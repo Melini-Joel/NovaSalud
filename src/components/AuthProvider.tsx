@@ -37,11 +37,14 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     try {
       unsub = onAuthStateChanged(auth(), async (u) => {
         setUser(u);
+        if (u) setCargando(true); // mientras se carga el perfil
         if (!u) {
           setPerfil(null);
+          setError("");
           setCargando(false);
           return;
         }
+        setError("");
         try {
           // Justo después de registrarse el perfil puede tardar un instante en existir
           let p = await obtenerUsuario(u.uid);

@@ -7,6 +7,7 @@ import { useSesion } from "@/components/AuthProvider";
 import { mensajeDeError, registrar } from "@/lib/auth";
 import { Alerta, botonPrimario, inputClase, labelClase, tarjeta } from "@/components/ui";
 import { destinoSegunRol } from "@/lib/flujo";
+import CompletarPerfil from "@/components/CompletarPerfil";
 
 const inicial = { nombre: "", dni: "", telefono: "", email: "", password: "", repetir: "" };
 
@@ -22,7 +23,7 @@ function validar(f: typeof inicial): string | null {
 export default function RegistroForm() {
   const router = useRouter();
   const volver = useSearchParams().get("volver");
-  const { user, perfil, cargando, refrescarPerfil } = useSesion();
+  const { user, perfil, cargando, error: errorSesion, refrescarPerfil } = useSesion();
   const [form, setForm] = useState(inicial);
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -30,6 +31,9 @@ export default function RegistroForm() {
   useEffect(() => {
     if (!cargando && user && perfil) router.replace(destinoSegunRol(perfil.rol, volver));
   }, [cargando, user, perfil, volver, router]);
+
+  // La cuenta existe pero le falta el perfil (registro incompleto)
+  if (!cargando && !enviando && user && !perfil && !errorSesion) return <CompletarPerfil />;
 
   const cambiar = (campo: keyof typeof inicial) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [campo]: campo === "dni" ? e.target.value.replace(/\D/g, "") : e.target.value }));
