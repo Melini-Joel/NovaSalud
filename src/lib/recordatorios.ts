@@ -49,20 +49,3 @@ export function notificarTurnos(turnos: Turno[]): void {
     });
   }
 }
-
-/** Link para agregar el turno a Google Calendar (Calendar envía su propio aviso). */
-export function linkGoogleCalendar(t: Turno, duracionMin = 30): string {
-  const inicio = `${t.fecha.replaceAll("-", "")}T${t.hora.replace(":", "")}00`;
-  const [h, m] = t.hora.split(":").map(Number);
-  const finMin = h * 60 + m + duracionMin;
-  const fin = `${t.fecha.replaceAll("-", "")}T${String(Math.floor(finMin / 60)).padStart(2, "0")}${String(finMin % 60).padStart(2, "0")}00`;
-
-  const params = new URLSearchParams({
-    action: "TEMPLATE",
-    text: `Turno ${t.especialidad} - NovaSalud`,
-    dates: `${inicio}/${fin}`,
-    ctz: "America/Argentina/Buenos_Aires",
-    details: `Turno con ${t.profesionalNombre}. Reservado en NovaSalud.`,
-  });
-  return `https://calendar.google.com/calendar/render?${params}`;
-}

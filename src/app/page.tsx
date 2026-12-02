@@ -8,7 +8,7 @@ const funcionesPacientes = [
   "Buscar profesional por especialidad",
   "Ver horarios disponibles",
   "Reservar turno (fecha y hora)",
-  "Ver, modificar o cancelar turnos",
+  "Ver o cancelar turnos",
   "Recordatorios por notificación",
 ];
 

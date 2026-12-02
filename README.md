@@ -12,7 +12,7 @@ La correspondencia completa entre cada función del MVP y la web está en **`Dis
 | Buscar profesional por especialidad | Cargar y administrar la agenda |
 | Ver horarios disponibles | Ver turnos reservados |
 | Reservar turno (fecha y hora) | Confirmar o cancelar turnos |
-| Ver, modificar o cancelar turnos | |
+| Ver o cancelar turnos | |
 | Recordatorios por notificación | |
 
 ## Flujo de reserva
@@ -28,8 +28,8 @@ Iniciar sesión → 1. Especialidad → 2. Profesional → 3. Fecha y hora → 4
 | `/` | Todos | Portada: storytelling, pasos para reservar, funciones y especialidades |
 | `/registro` | Pacientes | Crear cuenta |
 | `/ingresar` | Todos | Iniciar sesión (después redirige según el rol) |
-| `/reservar` | Pacientes | Reservar turno en 4 pasos (también se usa para **modificar** un turno) |
-| `/mis-turnos` | Pacientes | Ver, modificar y cancelar turnos; activar recordatorios |
+| `/reservar` | Pacientes | Reservar turno en 4 pasos |
+| `/mis-turnos` | Pacientes | Ver y cancelar turnos; activar recordatorios |
 | `/panel` | Profesionales y administrativos | Turnos reservados, agenda y equipo |
 
 ## Configurar Firebase (una sola vez)
@@ -86,7 +86,7 @@ novasalud/
     │   ├── page.tsx               → Portada
     │   ├── registro/  ingresar/   → Registro e inicio de sesión
     │   ├── reservar/              → Flujo de reserva (Especialidad → Profesional → Fecha y hora → Confirmar)
-    │   ├── mis-turnos/            → Ver, modificar o cancelar turnos + recordatorios
+    │   ├── mis-turnos/            → Ver o cancelar turnos + recordatorios
     │   ├── panel/                 → Turnos reservados, Agenda, Equipo
     │   ├── layout.tsx             → Header, recordatorios y footer comunes
     │   └── globals.css            → Paleta jungle-green (@theme de Tailwind 4)
@@ -95,11 +95,11 @@ novasalud/
     │   ├── firebase.ts            → TUS DATOS DE FIREBASE
     │   ├── auth.ts                → Registro, inicio de sesión y mensajes de error
     │   ├── flujo.ts               → Pasos del flujo de reserva
-    │   ├── turnos.ts              → Reservar, modificar, cancelar, confirmar
+    │   ├── turnos.ts              → Reservar, cancelar, confirmar
     │   ├── profesionales.ts       → Profesionales y agendas
     │   ├── profesionalesBase.ts   → Plantel inicial (12 profesionales)
     │   ├── usuarios.ts            → Perfiles y roles
-    │   ├── recordatorios.ts       → Notificaciones y Google Calendar
+    │   ├── recordatorios.ts       → Notificaciones del navegador
     │   └── config.ts              → Especialidades y funciones de fechas
     └── types/index.ts             → Usuario, Profesional, Turno
 ```
@@ -114,13 +114,12 @@ novasalud/
 | `horarios` | Un documento por horario ocupado, **sin datos personales** | Todos (para mostrar disponibilidad) |
 
 - El id de cada documento de `horarios` es `profesional_fecha_hora`, así es imposible que dos turnos ocupen
-  el mismo horario. Reservar, modificar y cancelar usan **transacciones** de Firestore.
+  el mismo horario. Reservar y cancelar usan **transacciones** de Firestore.
 - Al cancelar un turno, el horario se libera para otro paciente. Los turnos nunca se borran.
 
 ## Recordatorios
 
 - Aviso dentro de la web y **notificación del navegador** para los turnos de las próximas 48 h
   (el paciente las activa en “Mis turnos”). Se muestran cuando el paciente abre NovaSalud.
-- Botón **Agregar a Google Calendar** en cada turno: Calendar le avisa aunque no abra la web.
 - Para enviar notificaciones push o emails automáticos con la web cerrada hace falta un servidor
   (Firebase Cloud Functions + Cloud Messaging, plan Blaze). Queda como mejora futura.

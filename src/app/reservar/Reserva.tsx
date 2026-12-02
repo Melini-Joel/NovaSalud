@@ -27,13 +27,10 @@ import {
 } from "@/lib/config";
 import { PASOS_EN_RESERVA } from "@/lib/flujo";
 import { listarProfesionales } from "@/lib/profesionales";
-import { linkGoogleCalendar } from "@/lib/recordatorios";
 import {
   TurnoError,
   horariosDisponibles,
-  modificarTurno,
   reservarTurno,
-  turnosDelPaciente,
 } from "@/lib/turnos";
 import type { Profesional, Turno } from "@/types";
 
@@ -41,7 +38,6 @@ type Paso = 1 | 2 | 3 | 4; // 1 Especialidad · 2 Profesional · 3 Fecha y hora 
 
 export default function Reserva() {
   const params = useSearchParams();
-  const idModificar = params.get("modificar");
   const { perfil } = useSesion();
 
   const [paso, setPaso] = useState<Paso>(1);
@@ -51,38 +47,24 @@ export default function Reserva() {
   const [fecha, setFecha] = useState("");
   const [hora, setHora] = useState("");
   const [motivo, setMotivo] = useState("");
-  const [turnoAModificar, setTurnoAModificar] = useState<Turno | null>(null);
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [listo, setListo] = useState<Turno | null>(null);
 
-  // Carga los profesionales; si viene ?especialidad o ?modificar, salta al paso que corresponde
+  // Carga los profesionales; si viene ?especialidad (desde la portada), salta al paso 2
   useEffect(() => {
     if (!perfil) return;
     const espInicial = params.get("especialidad");
-    Promise.all([listarProfesionales(), idModificar ? turnosDelPaciente(perfil.uid) : Promise.resolve([])])
-      .then(([profs, turnos]) => {
-        const activos = profs.filter((p) => p.activo);
-        setProfesionales(activos);
-        if (idModificar) {
-          const t = turnos.find((x) => x.id === idModificar && x.estado !== "cancelado");
-          const p = profs.find((x) => x.id === t?.profesionalId);
-          if (t && p) {
-            setTurnoAModificar(t);
-            setEspecialidad(t.especialidad);
-            setProfesional(p);
-            setMotivo(t.motivo);
-            setPaso(3);
-          } else {
-            setError("No encontramos ese turno para modificar.");
-          }
-        } else if (espInicial && ESPECIALIDADES.includes(espInicial as never)) {
+    listarProfesionales()
+      .then((profs) => {
+        setProfesionales(profs.filter((p) => p.activo));
+        if (espInicial && ESPECIALIDADES.includes(espInicial as never)) {
           setEspecialidad(espInicial);
           setPaso(2);
         }
       })
       .catch((e) => setError(mensajeDeError(e)));
-  }, [perfil, idModificar, params]);
+  }, [perfil, params]);
 
   function irA(p: Paso) {
     setError("");
@@ -95,12 +77,7 @@ export default function Reserva() {
     setEnviando(true);
     setError("");
     try {
-      if (turnoAModificar) {
-        await modificarTurno(turnoAModificar, fecha, hora);
-        setListo({ ...turnoAModificar, fecha, hora, estado: "pendiente" });
-      } else {
-        setListo(await reservarTurno({ paciente: perfil, profesional, fecha, hora, motivo }));
-      }
+      setListo(await reservarTurno({ paciente: perfil, profesional, fecha, hora, motivo }));
     } catch (e) {
       setError(e instanceof TurnoError ? e.message : mensajeDeError(e));
       if (e instanceof TurnoError) {
@@ -121,7 +98,7 @@ export default function Reserva() {
         <div className={`${tarjeta} text-center`}>
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-jungle-green-100 text-3xl text-jungle-green-700">✓</div>
           <h1 className="mt-4 font-serif text-3xl font-extrabold text-jungle-green-900">
-            {turnoAModificar ? "¡Turno modificado!" : "¡Turno reservado!"}
+            ¡Turno reservado!
           </h1>
           <p className="mt-3 text-lg text-jungle-green-800">
             {listo.especialidad} con <strong>{listo.profesionalNombre}</strong>
@@ -133,9 +110,6 @@ export default function Reserva() {
             El consultorio va a confirmar tu turno. Podés verlo en “Mis turnos”.
           </p>
           <div className="mt-8 grid gap-3">
-            <a href={linkGoogleCalendar(listo, profesional?.duracion)} target="_blank" rel="noopener noreferrer" className={botonSecundario}>
-              🔔 Agregar recordatorio a Google Calendar
-            </a>
             <Link href="/mis-turnos" className={botonPrimario}>
               Ver mis turnos
             </Link>
@@ -148,7 +122,7 @@ export default function Reserva() {
   return (
     <main className="mx-auto w-full max-w-4xl px-5 py-10">
       <h1 className="font-serif text-3xl font-extrabold text-jungle-green-900 sm:text-4xl">
-        {turnoAModificar ? "Modificar turno" : "Reservar turno"}
+        Reservar turno
       </h1>
 
       <Pasos actual={paso} />
@@ -191,7 +165,7 @@ export default function Reserva() {
           }}
           onHora={setHora}
           onSiguiente={() => irA(4)}
-          onVolver={turnoAModificar ? undefined : () => irA(2)}
+          onVolver={() => irA(2)}
         />
       )}
 
@@ -206,19 +180,17 @@ export default function Reserva() {
             <Dato titulo="Paciente" valor={`${perfil?.nombre} · DNI ${perfil?.dni}`} />
           </dl>
 
-          {!turnoAModificar && (
             <label className="mt-6 block">
               <span className={labelClase}>
                 Motivo de la consulta <span className="font-normal text-jungle-green-500">(opcional)</span>
               </span>
               <textarea rows={3} maxLength={500} className={inputClase} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
             </label>
-          )}
 
           <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
             <button onClick={() => irA(3)} className={botonSecundario}>← Cambiar fecha y hora</button>
             <button onClick={confirmar} disabled={enviando} className={botonPrimario}>
-              {enviando ? "Guardando..." : turnoAModificar ? "Confirmar cambio" : "Confirmar reserva"}
+              {enviando ? "Guardando..." : "Confirmar reserva"}
             </button>
           </div>
         </section>
@@ -360,7 +332,7 @@ function PasoFechaHora({
   onFecha: (f: string) => void;
   onHora: (h: string) => void;
   onSiguiente: () => void;
-  onVolver?: () => void;
+  onVolver: () => void;
 }) {
   // Próximos días en los que atiende el profesional
   const dias = useMemo(() => {
@@ -448,7 +420,7 @@ function PasoFechaHora({
       )}
 
       <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-        {onVolver ? <button onClick={onVolver} className={botonSecundario}>← Cambiar profesional</button> : <Link href="/mis-turnos" className={botonSecundario}>← Volver a mis turnos</Link>}
+        <button onClick={onVolver} className={botonSecundario}>← Cambiar profesional</button>
         <button onClick={onSiguiente} disabled={!fecha || !hora} className={botonPrimario}>
           Continuar
         </button>

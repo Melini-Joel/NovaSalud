@@ -67,10 +67,10 @@ service cloud.firestore {
           // Consultorio: confirmar o cancelar
           (esStaff() && soloCambia(['estado'])
              && request.resource.data.estado in ['pendiente', 'confirmado', 'cancelado'])
-          // Paciente: modificar fecha/hora o cancelar su propio turno
+          // Paciente: solo puede cancelar su propio turno
           || (logueado() && resource.data.pacienteId == request.auth.uid
-             && soloCambia(['fecha', 'hora', 'estado'])
-             && request.resource.data.estado in ['pendiente', 'cancelado']);
+             && soloCambia(['estado'])
+             && request.resource.data.estado == 'cancelado');
 
       allow delete: if false; // los turnos nunca se borran, se cancelan
     }

@@ -115,37 +115,13 @@ export async function reservarTurno(datos: {
 }
 
 // ---------------------------------------------------------------
-// Ver, modificar o cancelar turnos
+// Ver o cancelar turnos
 // ---------------------------------------------------------------
 
 /** Turnos del paciente que inició sesión. */
 export async function turnosDelPaciente(pacienteId: string): Promise<Turno[]> {
   const snap = await getDocs(query(turnosCol(), where("pacienteId", "==", pacienteId)));
   return ordenar(snap.docs.map((d) => aTurno(d.id, d.data())));
-}
-
-/** Cambia la fecha y hora de un turno (vuelve a quedar pendiente de confirmación). */
-export async function modificarTurno(turno: Turno, fecha: string, hora: string): Promise<void> {
-  const turnoRef = doc(db, "turnos", turno.id);
-  const viejoRef = refHorario(turno.profesionalId, turno.fecha, turno.hora);
-  const nuevoRef = refHorario(turno.profesionalId, fecha, hora);
-
-  await runTransaction(db, async (tx) => {
-    const nuevo = await tx.get(nuevoRef);
-    const viejo = await tx.get(viejoRef);
-    if (nuevo.exists()) {
-      throw new TurnoError("Ese horario ya está ocupado. Elegí otro, por favor.");
-    }
-    if (viejo.exists() && viejo.data().turnoId === turno.id) tx.delete(viejoRef);
-    tx.set(nuevoRef, {
-      profesionalId: turno.profesionalId,
-      fecha,
-      hora,
-      turnoId: turno.id,
-      pacienteId: turno.pacienteId,
-    });
-    tx.update(turnoRef, { fecha, hora, estado: "pendiente" });
-  });
 }
 
 /** Cancela un turno y libera el horario (lo usa el paciente o el consultorio). */

@@ -33,8 +33,12 @@ Cómo se implementó cada definición del equipo de diseño en el sitio.
 | 2 | Buscar profesional por especialidad | `/reservar` → paso 1 **Especialidad** y paso 2 **Profesional** | `src/app/reservar/Reserva.tsx`, `src/lib/profesionales.ts` |
 | 3 | Ver horarios disponibles | `/reservar` → paso 3 **Fecha y hora** (según la agenda del profesional; los ocupados aparecen tachados) | `horariosDisponibles()` en `src/lib/turnos.ts` |
 | 4 | Reservar turno (fecha y hora) | `/reservar` → paso 4 **Confirmar** | `reservarTurno()` en `src/lib/turnos.ts` |
-| 5 | Ver, modificar o cancelar turnos | `/mis-turnos` (botones **Modificar** y **Cancelar**) | `src/app/mis-turnos`, `modificarTurno()` y `cancelarTurno()` |
-| 6 | Recordatorios por notificación | Notificación del navegador y aviso en la web 48 h antes; botón **Agregar a Google Calendar** | `src/lib/recordatorios.ts`, `src/components/Recordatorios.tsx` |
+| 5 | Ver, modificar o cancelar turnos | `/mis-turnos`: **ver** y **cancelar**. *Modificar se quitó por decisión del equipo* (ver nota) | `src/app/mis-turnos`, `cancelarTurno()` |
+| 6 | Recordatorios por notificación | Notificación del navegador y aviso dentro de la web 48 h antes del turno | `src/lib/recordatorios.ts`, `src/components/Recordatorios.tsx` |
+
+> **Nota sobre "modificar":** el MVP del equipo de diseño incluye modificar turnos. En la implementación se
+> decidió no ofrecer ese botón para simplificar la gestión del consultorio. Para cambiar un turno, el paciente
+> lo cancela (el horario queda libre al instante) y reserva uno nuevo en el flujo de 4 pasos.
 
 ### MVP · Profesionales y administrativos
 
@@ -69,7 +73,7 @@ Los pasos están definidos en un solo lugar (`src/lib/flujo.ts`) y los usan la p
 | POV de **Carlos** (67 años, poca experiencia): "pocos pasos y botones grandes" | Botones y campos de mínimo 48 px de alto, un paso por pantalla, barra de progreso, campos y textos principales de 16 px o más |
 | POV de **Marisol** (42 años, poco tiempo, usa el celular) | Diseño pensado primero para celular, reserva en 4 pasos, recordatorios para no olvidar los turnos |
 | Frustración: "no encontrar horarios disponibles" | Solo se muestran los días que atiende el profesional y los horarios ocupados aparecen tachados |
-| Frustración: "olvidar la fecha o el horario" | Recordatorios 48 h antes y opción de agregar el turno a Google Calendar |
+| Frustración: "olvidar la fecha o el horario" | Recordatorios 48 h antes (aviso en la web y notificación del navegador) |
 | Benchmarking (vocabulario de Doctoralia): "Reservar turno", "Especialidad", "Profesional" | Se usan exactamente esos términos en botones y títulos |
 | Benchmarking (Calendly): elegir fecha y hora en pocos pasos | Selector de días como botones y grilla de horarios en la misma pantalla |
 | Storytelling: "en un minuto reserva su turno. Sin llamadas, sin esperas." | Título principal de la portada |

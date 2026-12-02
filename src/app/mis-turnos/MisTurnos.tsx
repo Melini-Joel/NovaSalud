@@ -16,7 +16,6 @@ import { mensajeDeError } from "@/lib/auth";
 import { formatearFecha, horasHasta } from "@/lib/config";
 import {
   activarNotificaciones,
-  linkGoogleCalendar,
   notificacionesSoportadas,
   notificarTurnos,
 } from "@/lib/recordatorios";
@@ -93,7 +92,7 @@ export default function MisTurnos() {
               : permiso === "denied"
                 ? "Bloqueaste las notificaciones. Podés activarlas desde la configuración del navegador."
                 : permiso === "no-soportado"
-                  ? "Tu navegador no permite notificaciones. Usá “Agregar a Google Calendar” en cada turno."
+                  ? "Tu navegador no permite notificaciones. Igual vas a ver el aviso de tus próximos turnos al entrar a NovaSalud."
                   : "Activá las notificaciones para no olvidarte de tus turnos."}
           </p>
         </div>
@@ -161,12 +160,6 @@ function TarjetaTurno({
 
       {editable && (
         <div className="mt-5 flex flex-wrap gap-2">
-          <a href={linkGoogleCalendar(t)} target="_blank" rel="noopener noreferrer" className={`${botonSecundario} min-h-11 px-4 py-2 text-sm`}>
-            🔔 Agregar a Google Calendar
-          </a>
-          <Link href={`/reservar?modificar=${t.id}`} className={`${botonSecundario} min-h-11 px-4 py-2 text-sm`}>
-            Modificar
-          </Link>
           {confirmando ? (
             <>
               <button onClick={onCancelar} className={`${botonPeligro} bg-red-600 text-white hover:bg-red-700`}>
