@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+/* Paleta de colores de NovaSalud (jungle-green) */
+@theme {
+  --color-jungle-green-50: #effaf5;
+  --color-jungle-green-100: #d9f2e6;
+  --color-jungle-green-200: #b5e5d0;
+  --color-jungle-green-300: #85d0b5;
+  --color-jungle-green-400: #52b594;
+  --color-jungle-green-500: #36ab88;
+  --color-jungle-green-600: #217a61;
+  --color-jungle-green-700: #1a6250;
+  --color-jungle-green-800: #174e40;
+  --color-jungle-green-900: #144036;
+  --color-jungle-green-950: #0a241f;
+
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-jungle-green-50);
+  color: var(--color-jungle-green-950);
+}
+
+::selection {
+  background: var(--color-jungle-green-300);
+}
